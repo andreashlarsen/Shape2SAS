@@ -40,22 +40,23 @@ class PointDistribution:
         self.polydispersity = polydispersity
         self.use_ausaxs = use_ausaxs
 
+    # cached_property: calculated on first access, then stored and reused, so the histogram is only calculated once
     @cached_property
     def histogram(self) -> PairDistanceDistribution:
         """
         the pair distance distribution of the points, with
-            r, pr                : p(r), with roughly prpoints bins, normalized so max p(r) = 1
-            r_hist, hr           : full-resolution h(r)
-            dmax, Rg             : maximum distance and radius of gyration [A]
-            form_factor(q)       : form factor, normalized so P(0) = 1
-            forward_scattering() : forward scattering per unit volume fraction, V * contrast^2 [cm^-1]
+            r, pr          : p(r), with roughly prpoints bins, normalized so max p(r) = 1
+            r_hist, hr     : full-resolution h(r)
+            dmax, Rg       : maximum distance and radius of gyration [A]
+            form_factor(q) : form factor, normalized so P(0) = 1
+            prefactor()    : scattering prefactor, V * contrast^2 [cm^-1], so that I(0) = conc * prefactor for dilute particles
         """
         return PairDistanceDistribution(self._distribution, self.prpoints, self.polydispersity, self.use_ausaxs)
 
     def scattering(self, q, *, conc: float = 0.02, structure_factor: StructureFactor | None = None, sigma_r: float = 0.0) -> TotalIntensity:
         """
-        scattering of the particles in absolute units [cm^-1], I(q) = conc * P(q) * S_eff(q) * exp(-(q sigma_r)^2 / 2),
-        where the form factor P(q) is per unit volume fraction, so P(0) = V * contrast^2,
+        scattering of the particles in absolute units [cm^-1], I(q) = conc * prefactor * P(q) * S_eff(q) * exp(-(q sigma_r)^2 / 2),
+        where the prefactor is V * contrast^2, the form factor P(q) is normalized so P(0) = 1,
         and S_eff(q) is the structure factor corrected for the shape of the particles (decoupling approximation)
 
         q                : q values [1/A]
@@ -72,7 +73,7 @@ class PointDistribution:
         # the decoupling approximation needs the form factor normalized so P(0) = 1
         Pq_norm = self.histogram.form_factor(q)
         S_eff = structure_factor.effective_structure_factor(q, self._distribution, Pq_norm)
-        I = conc * self.histogram.forward_scattering() * calc_Iq_func(q, Pq_norm, S_eff, sigma_r)
+        I = conc * self.histogram.prefactor() * calc_Iq_func(q, Pq_norm, S_eff, sigma_r)
         return TotalIntensity(q, I, S_eff)
 
     def save(self, path) -> None:

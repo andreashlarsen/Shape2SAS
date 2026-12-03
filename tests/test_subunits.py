@@ -108,7 +108,7 @@ def test_buried_subunit_is_fully_excluded():
     inverse rotation.
     """
     for rotation in ROTATIONS:
-        body = subunits.EllipticalCylinder(a=40., b=15., length=90.).placed(rotation=rotation)
+        body = subunits.EllipticalCylinder(a=40., b=15., length=90.).at(rotation=rotation)
         particle = create_particle(body, body)
         # the points of each subunit are only kept apart internally
         distribution = particle.generate_points(8000, rng=2)._distribution
@@ -121,7 +121,7 @@ def test_structure_factor_with_several_subunits():
     """the decoupling approximation must cope with subunits of different sizes"""
     from shape2sas.structure_factors.structure_factors_helpfunctions import calc_A00
 
-    particle = create_particle(subunits.Sphere(radius=50.), subunits.Sphere(radius=30.).placed(com=(60, 0, 0)))
+    particle = create_particle(subunits.Sphere(radius=50.), subunits.Sphere(radius=30.).at(com=(60, 0, 0)))
     # the points of each subunit are only kept apart internally
     distribution = particle.generate_points(2000, rng=3)._distribution
     assert len(distribution.x[0]) != len(distribution.x[1]), \

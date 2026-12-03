@@ -25,8 +25,8 @@ class StructureFactor(ABC):
         """
         Returns the effective structure factor S_eff(q) of the particles in point_distribution, with form factor Pq (normalised so P(0) = 1)
 
-        The decoupling approximation corrects S(q) for particles that are not spherical (or that are polydisperse). Override this
-        only if the structure factor already accounts for that.
+        The decoupling approximation corrects S(q) for particles that are non-spherical or polydisperse.
+        Override this only if the structure factor already accounts for that.
         """
         return decoupling_approx(q, point_distribution, Pq, self.structure_factor(q))
 

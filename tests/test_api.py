@@ -20,7 +20,7 @@ Q = sts.uniform_q(0.001, 0.5, 200)
 
 def sphere(radius=50., sld=1.0, Npoints=3000, seed=0):
     # the default path needs no optional dependency, so the tests run without pyausaxs
-    particle = sts.create_particle(Sphere(radius=radius).placed(sld=sld))
+    particle = sts.create_particle(Sphere(radius=radius).at(sld=sld))
     return particle.generate_points(Npoints, rng=seed, use_ausaxs=False)
 
 
@@ -76,7 +76,7 @@ def test_subunit_defaults():
     x, y, z, sld = coordinates(particle.generate_points(2000, rng=1, use_ausaxs=False))
     assert np.all(sld == 1.0)
     assert np.all(x**2 + y**2 + z**2 <= 30.**2)
-    placement = Sphere(radius=30.).placed()
+    placement = Sphere(radius=30.).at()
     assert (placement.sld, placement.com, placement.rotation, placement.rotation_point) == (1., (0., 0., 0.), (0., 0., 0.), (0., 0., 0.))
 
 
@@ -90,14 +90,14 @@ def test_seed_makes_the_points_reproducible():
 
 
 def test_subunits_given_to_create_particle():
-    """create_particle takes subunits and placed subunits, as add_subunit does"""
+    """create_particle takes subunits with and without .at(), as add_subunit does"""
     added = sts.create_particle()
-    added.add_subunit(Sphere(radius=50.).placed(com=[0, 0, -60.]))
-    added.add_subunit(Sphere(radius=50.).placed(com=(0, 0, 60.)))
+    added.add_subunit(Sphere(radius=50.).at(com=[0, 0, -60.]))
+    added.add_subunit(Sphere(radius=50.).at(com=(0, 0, 60.)))
     added.add_subunit(Cylinder(radius=10., length=120.))
     given = sts.create_particle(
-        Sphere(radius=50.).placed(com=(0, 0, -60.)),
-        Sphere(radius=50.).placed(com=(0, 0, 60.)),
+        Sphere(radius=50.).at(com=(0, 0, -60.)),
+        Sphere(radius=50.).at(com=(0, 0, 60.)),
         Cylinder(radius=10., length=120.),
     )
     points = [coordinates(particle.generate_points(3000, rng=4, use_ausaxs=False)) for particle in (added, given)]
@@ -113,7 +113,7 @@ def test_point_distribution_does_not_change():
     with pytest.raises(ValueError):
         points.x[0] = 0.
 
-    particle.add_subunit(Sphere(radius=50.).placed(com=(0, 0, 150.)))
+    particle.add_subunit(Sphere(radius=50.).at(com=(0, 0, 150.)))
     assert np.array_equal(coordinates(points), before)
     dumbbell = particle.generate_points(3000, rng=0, use_ausaxs=False)
     assert dumbbell.histogram.dmax > 2 * points.histogram.dmax
@@ -146,8 +146,8 @@ def test_sesans():
 def test_save_points_pr_and_intensity(tmp_path):
     """the points, p(r), I(q) and S_eff(q) are saved as text files that read back to the same values"""
     points = sts.create_particle(
-        Sphere(radius=50.).placed(sld=1.0),
-        Sphere(radius=20.).placed(com=(0, 0, 60.), sld=-1.0)
+        Sphere(radius=50.).at(sld=1.0),
+        Sphere(radius=20.).at(com=(0, 0, 60.), sld=-1.0)
     ).generate_points(2000, rng=0, use_ausaxs=False)
     points.save(tmp_path / "points.txt")
     assert np.allclose(np.loadtxt(tmp_path / "points.txt").T, coordinates(points), atol=1e-6)

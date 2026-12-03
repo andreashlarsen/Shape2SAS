@@ -130,10 +130,10 @@ def test_dmax_rg_and_i0_match_default():
         "Rg differs by %.3f%%: %.4f vs %.4f"
         % (100 * abs(rg_a - rg_d) / rg_d, rg_a, rg_d))
 
-    i0_d, i0_a = default.forward_scattering(), ausaxs.forward_scattering()
-    assert abs(i0_a - i0_d) <= 0.005 * abs(i0_d), (
-        "I(0) differs by %.3f%%: %.6e vs %.6e"
-        % (100 * abs(i0_a - i0_d) / abs(i0_d), i0_a, i0_d))
+    pf_d, pf_a = default.prefactor(), ausaxs.prefactor()
+    assert abs(pf_a - pf_d) <= 0.005 * abs(pf_d), (
+        "prefactor differs by %.3f%%: %.6e vs %.6e"
+        % (100 * abs(pf_a - pf_d) / abs(pf_d), pf_a, pf_d))
 
 
 def test_form_factor_matches_default():
@@ -194,7 +194,7 @@ def test_polydisperse_form_factor_matches_default():
 
 
 # ---------------------------------------------------------------------------
-# p(r) presentation and forward scattering
+# p(r) presentation and scattering prefactor
 # ---------------------------------------------------------------------------
 
 def test_pr_has_roughly_prpoints_bins():
@@ -212,11 +212,11 @@ def test_pr_has_roughly_prpoints_bins():
         assert len(ausaxs.r_hist) > len(ausaxs.r), "P(q) must be calculated from the full-resolution histogram"
 
 
-def test_i0_is_independent_of_binning():
-    """I(0) is a property of the particle, so it must not change with prpoints"""
+def test_prefactor_is_independent_of_binning():
+    """the prefactor is a property of the particle, so it must not change with prpoints"""
     p = sphere()
-    i0 = [pr(p, prpoints=prpoints).forward_scattering() for prpoints in (50, 100, 400)]
-    assert np.allclose(i0, i0[0], rtol=1e-5), "I(0) depends on prpoints: %s" % i0
+    prefactors = [pr(p, prpoints=prpoints).prefactor() for prpoints in (50, 100, 400)]
+    assert np.allclose(prefactors, prefactors[0], rtol=1e-5), "the prefactor depends on prpoints: %s" % prefactors
 
 
 def test_i0_of_homogeneous_particle():
@@ -225,11 +225,11 @@ def test_i0_of_homogeneous_particle():
     estimate of the mean squared contrast is exact and I(0) = conc * V * sld^2 * 1E-4
     """
     sld, conc = 2.0, 0.02
-    particle = create_particle(Sphere(radius=40.).placed(sld=sld))
+    particle = create_particle(Sphere(radius=40.).at(sld=sld))
     p = quiet(particle.generate_points, 2000, rng=0, use_ausaxs=False)
 
     pdd = quiet(lambda: p.histogram)
-    I0, Pq0 = conc * pdd.forward_scattering(), pdd.form_factor(np.array([0.0]))
+    I0, Pq0 = conc * pdd.prefactor(), pdd.form_factor(np.array([0.0]))
     expected = conc * p.volume * sld**2 * 1E-4
     assert abs(I0 - expected) <= 1e-5 * expected, "I(0) = %.6e, expected %.6e" % (I0, expected)
     assert abs(Pq0[0] - 1.0) <= 1e-6, "P(0) = %.6f, expected 1" % Pq0[0]

@@ -22,15 +22,18 @@ class Particle:
 
     def add_subunit(self, subunit: Subunit | Placement, /) -> None:
         """
-        add a subunit to the particle: a subunit, e.g. subunits.Cylinder(radius=20, length=100), at the origin with unit contrast,
-        or a placed subunit, e.g. subunits.Cylinder(radius=20, length=100).placed(com=(0, 0, 50), sld=2)
+        add a subunit to the particle, for example a cylinder:
+            subunits.Cylinder(radius=20, length=100)
+        which sits at the origin with unit contrast. with .at(), the subunit can be displaced from the origin, rotated, and given
+        another contrast (sld):
+            subunits.Cylinder(radius=20, length=100).at(com=(0, 0, 50), sld=2)
 
         point distributions generated before the subunit is added are not affected. raises ValueError on anything else
         """
         if not isinstance(subunit, (Subunit, Placement)):
-            raise InputError("add_subunit takes a subunit, e.g. Sphere(radius=50), or a placed subunit, e.g. "
-                             "Sphere(radius=50).placed(com=(0, 0, 60)), but %r was given" % (subunit,))
-        self._placements.append(subunit if isinstance(subunit, Placement) else subunit.placed())
+            raise InputError("add_subunit takes a subunit, e.g. Sphere(radius=50), or a subunit placed with .at(), e.g. "
+                             "Sphere(radius=50).at(com=(0, 0, 60)), but %r was given" % (subunit,))
+        self._placements.append(subunit if isinstance(subunit, Placement) else subunit.at())
 
     def generate_points(self, Npoints: int, *, rng: np.random.Generator | int | None = None, prpoints: int = 100,
                         polydispersity: float = 0.0, use_ausaxs: bool = True) -> PointDistribution:
@@ -41,7 +44,7 @@ class Particle:
         rng            : random number generator (np.random.Generator), or a seed for one; None draws a fresh seed
         prpoints       : number of bins in p(r)
         polydispersity : relative polydispersity of the particle size
-        use_ausaxs     : try the AUSAXS backend first for the histogram, and fall back to the default method if pyausaxs is not
+        use_ausaxs     : try the AUSAXS backend first for the histogram, and fall back to the built-in method if pyausaxs is not
                          installed or fails
 
         every call draws new points, unless the same seed is given. raises ValueError if the particle has no subunits
@@ -58,7 +61,8 @@ def create_particle(*subunits: Subunit | Placement, exclude_overlap: bool = True
     create a particle from any number of subunits; more can be added with add_subunit. fill it with points with generate_points
 
     subunits        : subunits, e.g. subunits.Cylinder(radius=20, length=100), at the origin with unit contrast, or
-                      placed subunits, e.g. subunits.Cylinder(radius=20, length=100).placed(com=(0, 0, 50), sld=2)
+                      subunits displaced, rotated or given another contrast with .at(), e.g.
+                      subunits.Cylinder(radius=20, length=100).at(com=(0, 0, 50), sld=2)
     exclude_overlap : remove the points of a subunit that lie inside earlier subunits
 
     raises ValueError on anything else

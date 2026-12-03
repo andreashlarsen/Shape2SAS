@@ -20,10 +20,12 @@ class Subunit(ABC):
 
     aliases: ClassVar[list[str]]
 
-    def placed(self, *, sld: float = 1.0, com: Sequence[float] = (0, 0, 0), rotation: Sequence[float] = (0, 0, 0),
+    def at(self, *, sld: float = 1.0, com: Sequence[float] = (0, 0, 0), rotation: Sequence[float] = (0, 0, 0),
                rotation_point: Sequence[float] = (0, 0, 0)) -> "Placement":
         """
-        the subunit, placed in a particle
+        place the subunit in a particle: where it sits (displaced by com and rotated), and its contrast (sld)
+        e.g. subunits.Cylinder(radius=20, length=100).at(com=(0, 0, 50), sld=2) is a cylinder displaced 50 A along z, with sld 2.
+        a subunit given without .at() sits at the origin, unrotated, with unit contrast, i.e. .at() with all defaults
 
         sld            : excess scattering length density (contrast) [1e-6 A^-2]
         com            : displacement of the subunit [A]
@@ -40,7 +42,7 @@ class Subunit(ABC):
 
     @abstractmethod
     def generate_points(self, Npoints: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Returns x, y and z of (about) Npoints points, drawn with rng uniformly in the subunit"""
+        """Returns x, y and z of (about) Npoints points, drawn uniformly in the subunit with rng, the random number generator"""
 
     @abstractmethod
     def outside(self, x: np.ndarray, y: np.ndarray, z: np.ndarray) -> np.ndarray:
@@ -52,7 +54,7 @@ class Subunit(ABC):
 
 @dataclass(frozen=True)
 class Placement:
-    """a subunit, and where it is placed in a particle; create it with Subunit.placed. the vectors are stored as tuples"""
+    """a subunit, and where it is placed in a particle; create it with Subunit.at. the vectors are stored as tuples"""
 
     subunit: Subunit
     sld: float = 1.0

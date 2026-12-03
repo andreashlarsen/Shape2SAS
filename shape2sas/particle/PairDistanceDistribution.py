@@ -12,11 +12,11 @@ logger = logging.getLogger(__name__)
 
 class PairDistanceDistribution:
     """
-    pair distance distribution function, p(r), of a point distribution, and the form factor, P(q), and forward scattering, P(0), derived from it
+    pair distance distribution function, p(r), of a point distribution, and the form factor, P(q), and the scattering prefactor, derived from it
 
-    the scattering amplitude is the integral of the excess scattering length density over the particle volume, V,
+    the scattering amplitude is the Fourier transform of the excess scattering length density, Delta rho, over the particle volume, V,
         A(q) = int_V Delta rho(r) exp(i q.r) dr
-    which is estimated by Monte Carlo integration over the N points sampled uniformly in V, with contrasts w_i:
+    which is estimated by Monte Carlo integration, i.e. a sum over the N points sampled uniformly in V, with contrasts w_i:
         A(q) ~ (V/N) sum_i w_i exp(i q.r_i)
     V/N is the volume element of this estimate; the points are integration nodes, not scatterers with a form factor of their own.
     the orientational average of |A(q)|^2 is a Debye sum over pairs of points, calculated from the contrast-weighted histogram of pair distances, h(r).
@@ -26,11 +26,16 @@ class PairDistanceDistribution:
     h(r) is kept at full resolution, since P(q) is most accurate when calculated from it.
     the AUSAXS backend calculates h(r) on a fine grid, which is undersampled for presentation, so p(r) itself has neighbouring bins merged to roughly prpoints bins.
 
+    polydispersity is the relative standard deviation, sigma_R / R, of a Gaussian distribution of particle sizes, R.
+    the polydisperse h(r) is a weighted average of the h(r) of 25 copies of the particle, enlarged or shrunk to sizes
+    between R - 3 sigma_R and R + 3 sigma_R (all subunits by the same amount, so the shape is kept).
+    each copy is weighted by the Gaussian and by its volume squared, since the scattering of a particle is proportional to V^2.
+
     input:
     point_distribution : points and their scattering length densities
     prpoints           : number of bins in p(r)
-    polydispersity     : relative polydispersity, float
-    use_ausaxs         : try the AUSAXS backend first, and fall back to the default method if pyausaxs is not installed or fails
+    polydispersity     : relative polydispersity of the particle size, sigma_R / R (see above)
+    use_ausaxs         : try the AUSAXS backend first, and fall back to the built-in method if pyausaxs is not installed or fails
 
     attributes:
     r, pr      : p(r), with roughly prpoints bins, normalized so pr_max = 1
@@ -44,6 +49,7 @@ class PairDistanceDistribution:
         """
         Calculate unique pairwise distances between 3D points.
         Returns a 1D float32 array of length N*(N-1)/2.
+        Only used by the built-in method, i.e. not when the AUSAXS backend calculates the histogram.
         """
         x_in,y_in,z_in = np.concatenate(point_distribution.x),np.concatenate(point_distribution.y),np.concatenate(point_distribution.z)
         x = np.array(x_in).astype(np.float32, copy=False)
@@ -69,6 +75,7 @@ class PairDistanceDistribution:
         Calculate unique pairwise contrast products of p.
         Returns a 1D float32 array of length N*(N-1)/2,
         matching calc_all_dist().
+        Only used by the built-in method, i.e. not when the AUSAXS backend calculates the histogram.
         """
 
         sld_in = np.concatenate(point_distribution.sld)
@@ -92,6 +99,7 @@ class PairDistanceDistribution:
         """
         make histogram of point pairs, h(r), binned after pair-distances, r
         used for calculating scattering (fast Debye)
+        only used by the built-in method, i.e. not when the AUSAXS backend calculates the histogram
 
         input
         dist     : all pairwise distances
@@ -101,7 +109,7 @@ class PairDistanceDistribution:
 
         output
         r        : distances of bins
-        h    : histogram, weighted by contrast
+        h        : histogram, weighted by contrast
 
         """
 
@@ -115,7 +123,8 @@ class PairDistanceDistribution:
         """
         merge every N neighbouring bins of an equidistant histogram, h(r), so the merged histogram has roughly prpoints bins up to r_max
         the counts are summed rather than rebinned onto a new grid, since rebinning gives severe aliasing errors
-        a histogram which already has prpoints bins, or which has fewer than two bins (e.g. zero contrast), is returned as-is
+        a histogram which already has prpoints bins is returned as-is
+        so is a histogram with fewer than two bins (e.g. zero contrast)
 
         input
         r        : equidistant bin distances
@@ -127,6 +136,7 @@ class PairDistanceDistribution:
         r        : distances of merged bins
         h        : merged histogram
         """
+        # the bin width is only defined with at least two bins
         if len(r) < 2:
             return r, h
 
@@ -241,13 +251,13 @@ class PairDistanceDistribution:
 
         input:
         use_ausaxs         : try the AUSAXS backend first, and fall back to the
-                             default method if pyausaxs is not installed or fails
+                             built-in method if pyausaxs is not installed or fails
 
         output:
         dist      : pair distances
         contrast  : contrast weight of each distance
         prebinned : whether dist/contrast are already a histogram (AUSAXS) rather than
-                    individual pairs (default)
+                    individual pairs (built-in method)
         """
         point_distribution = self.point_distribution
         if use_ausaxs:
@@ -262,9 +272,9 @@ class PairDistanceDistribution:
                 )
                 return r, hr, True
             except ImportError as e:
-                logger.info(f"        AUSAXS backend not installed ({e}); using default distance calculation.")
+                logger.info(f"        AUSAXS backend not installed ({e}); using the built-in distance calculation.")
             except Exception as e:
-                logger.warning(f"        AUSAXS backend failed ({type(e).__name__}: {e}); using default distance calculation.")
+                logger.warning(f"        AUSAXS backend failed ({type(e).__name__}: {e}); using the built-in distance calculation.")
 
         logger.info('        calculating distances...')
         dist = self.calc_all_dist(point_distribution)
@@ -309,29 +319,31 @@ class PairDistanceDistribution:
         # normalization, P(0) = 1
         sum_hr = np.sum(self.hr, dtype=np.float64)
         if sum_hr == 0:
+            # zero net contrast: avoid dividing by zero. the prefactor is then zero, and so is the intensity
             Pq /= 1E-5
         else:
             Pq /= abs(sum_hr)
 
         return Pq
 
-    def forward_scattering(self):
+    def prefactor(self):
         """
-        calculate forward scattering per unit volume fraction, P(0), so that I(q) = conc * P(0) * P(q) * S(q)
+        calculate the scattering prefactor, so that I(q) = conc * prefactor * P(q) * S(q),
+        with conc the volume fraction and the form factor normalized so P(0) = 1.
+        for dilute particles (S = 1), the forward scattering is I(0) = conc * prefactor
 
-        P(0) = |A(0)|^2 / V = V * <w>^2 (see the class docstring), where the squared mean contrast is estimated from h(r), i.e. without the self-terms:
+        prefactor = |A(0)|^2 / V = V * <w>^2 (see the class docstring), where the squared mean contrast is estimated from h(r), i.e. without the self-terms:
             <w>^2 = 2 sum(h) / (N (N - 1))
         which is independent of the binning of h(r).
-        with contrast in units of 1e-6 A^-2, the factor 1E-4 converts A^-1 to cm^-1
 
         output:
-        P0   : forward scattering per unit volume fraction [cm^-1]
+        prefactor : V * <w>^2 [cm^-1]
         """
         ## the estimate of <w>^2 can come out slightly negative when the net contrast is close to zero
         sum_hr = np.sum(self.hr, dtype=np.float64)
         N = len(np.concatenate(self.point_distribution.x))
-        contrast2 = max(0.0, 2 * sum_hr / (N * (N - 1)))
-        return self.point_distribution.volume_total * contrast2 * 1E-4
+        contrast2 = max(0.0, 2 * sum_hr / (N * (N - 1)))               # in units of (1e-6 A^-2)^2 = 1e-12 A^-4
+        return self.point_distribution.volume_total * contrast2 * 1E-4 # V * contrast2 is in 1e-12 A^-1 = 1e-4 cm^-1
 
     def save(self, path):
         """save p(r) as a text file with the columns r, p(r)"""

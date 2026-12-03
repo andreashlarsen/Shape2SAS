@@ -54,16 +54,6 @@ def log_to_terminal_and_file():
         package_logger.addHandler(handler)
 
 
-def main(argv=None):
-    """Entry point for the ``shape2sas`` command."""
-    log_to_terminal_and_file()
-    try:
-        run(argv)
-    except InputError as e:
-        logger.error("\nERROR: %s\n" % e)
-        sys.exit(1)
-
-
 def run(argv=None):
     """run the simulations requested on the command line"""
     argv = sys.argv[1:] if argv is None else list(argv)
@@ -112,7 +102,7 @@ def run(argv=None):
     parser.add_argument('-exclude', '--exclude_overlap', type=str2bool, nargs='+', action='extend',
                         help='bool to exclude overlap.')
     parser.add_argument('-noausaxs', '--disable_ausaxs', action='store_true', default=False,
-                        help='include flag (no input) to disable the AUSAXS backend (pyausaxs) for the pair distance calculation, and always use the default method.')
+                        help='include flag (no input) to disable the AUSAXS backend (pyausaxs) for the pair distance calculation, and always use the built-in method.')
 
     # optional structure factor related inputs
     parser.add_argument('-S', '--S', type=str, nargs='+', action='extend',
@@ -198,7 +188,7 @@ def run(argv=None):
         logger.info(f"    Generating points for Model: " + model_name)
         particle = create_particle(exclude_overlap=exclude_overlap)
         for j in range(N_subunits):
-            particle.add_subunit(make_subunit(args.subunit[i][j], args.dimension[i][j]).placed(
+            particle.add_subunit(make_subunit(args.subunit[i][j], args.dimension[i][j]).at(
                 sld=sld[j], com=com[j], rotation=rotation[j], rotation_point=rotation_points[j]))
         points = particle.generate_points(args.Npoints, prpoints=args.prpoints, polydispersity=polydispersity, use_ausaxs=not args.disable_ausaxs)
         points.save(f"{model_filename}/points_{model_filename}.txt")
@@ -303,6 +293,16 @@ def run(argv=None):
             shutil.copy('fit' + extension, model_filename + '/fit_' + model_filename + '_' + data_filename + extension)
         if args.sesans:
             shutil.copy('sesans' + extension, model_filename + '/sesans_' + model_filename + extension )
+
+
+def main(argv=None):
+    """Entry point for the ``shape2sas`` command."""
+    log_to_terminal_and_file()
+    try:
+        run(argv)
+    except InputError as e:
+        logger.error("\nERROR: %s\n" % e)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
