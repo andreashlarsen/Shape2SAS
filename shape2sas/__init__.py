@@ -15,4 +15,4 @@ __all__ = [
     "uniform_q",
 ]
 
-__version__ = "2.8.1"
+__version__ = "2.8.2"
